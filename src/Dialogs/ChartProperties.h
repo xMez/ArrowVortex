@@ -18,6 +18,8 @@ class DialogChartProperties : public EditorDialog, public InputHandler {
    private:
     void myCreateChartProperties();
     void mySetStepArtist();
+    void mySetTechNotation();
+    void mySetChartName();
     void mySetDifficulty();
     void mySetRating();
     void myCalcRating();
@@ -46,7 +48,7 @@ class DialogChartProperties : public EditorDialog, public InputHandler {
     WgLabel* myStreamMeasureCount;
     WgLabel* my16thMeasureCount;
     WgDroplist* myStyleList;
-    std::string myStepArtist;
+    std::string myStepArtist, myTechNotation, myChartName;
     bool myCompressedBreakdown = false;
 
     int myRating = 1, myDifficulty = 0, myStyle = 0;
