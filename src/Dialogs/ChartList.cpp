@@ -13,6 +13,7 @@
 #include <Managers/SimfileMan.h>
 
 #include <Editor/Common.h>
+#include <Editor/Notefield.h>
 
 #include <System/System.h>
 
@@ -31,6 +32,9 @@ struct DialogChartList::ChartButton : public GuiWidget {
             if (isEnabled() && evt.button == Mouse::LMB && !evt.handled) {
                 startCapturingMouse();
                 gSimfile->openChart(myChartIndex);
+            } else if (isEnabled() && evt.button == Mouse::RMB &&
+                       !evt.handled) {
+                gNotefield->setCompareChart(gSimfile->getChart(myChartIndex));
             }
             evt.handled = true;
         }
@@ -45,7 +49,9 @@ struct DialogChartList::ChartButton : public GuiWidget {
     void onTick() override {
         GuiWidget::onTick();
         if (isMouseOver()) {
-            GuiMain::setTooltip("Open this chart in the editor");
+            GuiMain::setTooltip(
+                "Open this chart in the editor (right-click: show it "
+                "side-by-side)");
         }
     }
 

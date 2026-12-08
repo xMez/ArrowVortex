@@ -148,6 +148,12 @@ struct TextOverlayImpl : public TextOverlay {
         addShortcut(Action::CHART_PREVIOUS, "Previous chart");
         addShortcut(Action::CHART_NEXT, "Next chart");
         addShortcut(Action::CHART_DELETE, "Delete chart");
+        addShortcut(Action::CHART_COMPARE_TOGGLE,
+                    "Show/hide side-by-side chart");
+        addShortcut(Action::CHART_COMPARE_PREVIOUS,
+                    "Previous side-by-side chart");
+        addShortcut(Action::CHART_COMPARE_NEXT, "Next side-by-side chart");
+        addShortcut(Action::CHART_COMPARE_SWAP, "Swap with side-by-side chart");
 
         addShortcutHeader("Music");
         addShortcut(Action::VOLUME_INCREASE, "Increase volume");

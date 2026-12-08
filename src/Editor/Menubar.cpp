@@ -60,6 +60,7 @@ struct MenuBarImpl : public Menubar {
     Item* myMinimapMenu;
     Item* myBgStyleMenu;
     Item* myStatusMenu;
+    Item* myCompareMenu;
 
     UpdateFunction myUpdateFunctions[NUM_PROPERTIES];
 
@@ -142,6 +143,15 @@ struct MenuBarImpl : public Menubar {
         add(hChartConvert, CHART_CONVERT_COUPLES_TO_ROUTINE,
             utf8ToString(u8"ITG Couple → Routine").c_str());
 
+        // Chart > Side-by-side menu.
+        myCompareMenu = newMenu();
+        add(myCompareMenu, CHART_COMPARE_TOGGLE, "Show side-by-side chart");
+        sep(myCompareMenu);
+        add(myCompareMenu, CHART_COMPARE_PREVIOUS,
+            "Previous side-by-side chart");
+        add(myCompareMenu, CHART_COMPARE_NEXT, "Next side-by-side chart");
+        add(myCompareMenu, CHART_COMPARE_SWAP, "Swap with side-by-side chart");
+
         // Chart menu.
         Item* hChart = newMenu();
         add(hChart, OPEN_DIALOG_CHART_LIST, "Chart list...");
@@ -152,6 +162,8 @@ struct MenuBarImpl : public Menubar {
         sep(hChart);
         add(hChart, CHART_PREVIOUS, "Previous chart");
         add(hChart, CHART_NEXT, "Next chart");
+        sep(hChart);
+        sub(hChart, myCompareMenu, "Side-by-side");
         sep(hChart);
         sub(hChart, hChartConvert, "Convert");
         sep(hChart);
@@ -568,6 +580,10 @@ struct MenuBarImpl : public Menubar {
                                          !gView->isTimeBased());
             MENU->myViewMenu->setChecked(USE_TIME_BASED_VIEW,
                                          gView->isTimeBased());
+        };
+        myUpdateFunctions[CHART_COMPARE] = [] {
+            MENU->myCompareMenu->setChecked(CHART_COMPARE_TOGGLE,
+                                            gNotefield->hasShowCompareChart());
         };
         myUpdateFunctions[PREVIEW_ENABLED] = [] {
             MENU->myPreviewMenu->setChecked(PREVIEW_TOGGLE_ENABLED,

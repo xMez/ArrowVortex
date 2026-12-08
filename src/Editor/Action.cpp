@@ -394,6 +394,22 @@ bool Action::perform(Type action) {
             gSimfile->removeChart(gChart->get());
             break;
         }
+        case CHART_COMPARE_TOGGLE: {
+            gNotefield->toggleShowCompareChart();
+            break;
+        }
+        case CHART_COMPARE_PREVIOUS: {
+            gNotefield->cycleCompareChart(-1);
+            break;
+        }
+        case CHART_COMPARE_NEXT: {
+            gNotefield->cycleCompareChart(1);
+            break;
+        }
+        case CHART_COMPARE_SWAP: {
+            gNotefield->swapWithCompareChart();
+            break;
+        }
 
         case SIMFILE_PREVIOUS: {
             gEditor->openNextSimfile(false);

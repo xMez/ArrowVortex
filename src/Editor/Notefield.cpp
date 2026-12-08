@@ -26,6 +26,9 @@
 #include <Managers/StyleMan.h>
 #include <Managers/TempoMan.h>
 #include <Managers/SimfileMan.h>
+#include <Managers/ChartMan.h>
+
+#include <Simfile/Chart.h>
 
 #include <Editor/Music.h>
 #include <Editor/Selection.h>
@@ -55,8 +58,10 @@ struct TweakInfoBox : public InfoBox {
 };
 
 struct DrawPosHelper {
-    DrawPosHelper()
-        : tracker(gTempo->getTimingData()),
+    DrawPosHelper() : DrawPosHelper(gTempo->getTimingData()) {}
+
+    explicit DrawPosHelper(const TimingData& timing)
+        : tracker(timing),
           baseY(gView->offsetToY(0)),
           deltaY(gView->getPixPerOfs()) {
         if (gView->isTimeBased()) {
@@ -129,6 +134,14 @@ struct NotefieldImpl : public Notefield {
     bool myShowNotes;
     bool myShowSongPreview;
 
+    // Side-by-side chart.
+    bool myShowCompare;
+    const Chart* myCompareChart;
+    const Tempo* myCompareTimingSrc;
+    bool myCompareTimingDirty;
+    TimingData myCompareTiming;
+    recti myCompareRect;
+
     // ================================================================================================
     // NotefieldImpl :: constructor and destructor.
 
@@ -146,6 +159,12 @@ struct NotefieldImpl : public Notefield {
         myVisualSyncBeatlines = false;
         myShowNotes = true;
         myShowSongPreview = false;
+
+        myShowCompare = false;
+        myCompareChart = nullptr;
+        myCompareTimingSrc = nullptr;
+        myCompareTimingDirty = true;
+        myCompareRect = {0, 0, 0, 0};
 
         mySelectionTex = Texture("assets/selection box.png", true);
         mySnapIconsTex = Texture("assets/icons snap.png", false);
@@ -167,6 +186,7 @@ struct NotefieldImpl : public Notefield {
             notefield->get("showBeatLinesColor", &myShowBeatLinesColor);
             notefield->get("showBeatLinesHover", &myShowBeatLinesHover);
             notefield->get("showNotes", &myShowNotes);
+            notefield->get("showSideBySide", &myShowCompare);
         }
     }
 
@@ -180,6 +200,7 @@ struct NotefieldImpl : public Notefield {
         notefield->addAttrib("showBeatLinesColor", myShowBeatLinesColor);
         notefield->addAttrib("showBeatLinesHover", myShowBeatLinesHover);
         notefield->addAttrib("showNotes", myShowNotes);
+        notefield->addAttrib("showSideBySide", myShowCompare);
     }
 
     // ================================================================================================
@@ -224,6 +245,10 @@ struct NotefieldImpl : public Notefield {
         }
         if (changes & (VCM_ZOOM_CHANGED | VCM_MUSIC_IS_LOADED)) {
             gWaveform->clearBlocks();
+        }
+        if (changes & (VCM_FILE_CHANGED | VCM_CHART_CHANGED |
+                       VCM_TEMPO_CHANGED | VCM_CHART_LIST_CHANGED)) {
+            myCompareTimingDirty = true;
         }
     }
 
@@ -283,13 +308,19 @@ struct NotefieldImpl : public Notefield {
         // Draw stuff.
         drawBackground();
 
+        myCompareRect = {0, 0, 0, 0};
+
+        if (noteskin) drawCompareField();
+
         gNotefieldPreview->draw();
 
-        if (myShowBeatLines || myVisualSyncBeatlines) drawBeatLines();
+        if (myShowBeatLines || myVisualSyncBeatlines) {
+            drawBeatLines(gTempo->getTimingData(), myX, myW, true);
+        }
         if (drawWaveform) gWaveform->drawPeaks();
         if (gTempoBoxes->hasShowBoxes()) drawStopsAndWarps();
 
-        drawReceptors();
+        drawReceptors(myColX);
         drawSnapDiamonds();
 
         if (gChart->isOpen()) {
@@ -347,7 +378,8 @@ struct NotefieldImpl : public Notefield {
         }
     }
 
-    void drawBeatLines() {
+    void drawBeatLines(const TimingData& timing, int fieldX, int fieldW,
+                       bool drawLabels) {
         Renderer::resetColor();
         Renderer::bindShader(Renderer::SH_COLOR);
 
@@ -366,7 +398,7 @@ struct NotefieldImpl : public Notefield {
                                   gSimfile->getEndRow()) +
                          1;
 
-        auto& sigs = gTempo->getTimingData().sigs;
+        auto& sigs = timing.sigs;
         auto it = sigs.begin(), end = sigs.end();
 
         // Skip over time signatures that are not drawn.
@@ -398,15 +430,15 @@ struct NotefieldImpl : public Notefield {
                 ? 192.0f / gView->getSnapQuant()
                 : ROWS_PER_BEAT;
 
-        DrawPosHelper drawPos;
+        DrawPosHelper drawPos(timing);
         while (it != end && row < drawEndRow) {
             int endRow = drawEndRow;
             if (next != end) endRow = std::min(endRow, next->row);
             while (row < endRow) {
                 // Measure line and measure label.
                 int y = drawPos.advance(row);
-                Draw::fill(&batch, {myX, y, myW, 1}, fullColor);
-                labels.emplace_back(measure, y);
+                Draw::fill(&batch, {fieldX, y, fieldW, 1}, fullColor);
+                if (drawLabels) labels.emplace_back(measure, y);
 
                 // Beat lines.
                 if (zoomedIn) {
@@ -422,7 +454,7 @@ struct NotefieldImpl : public Notefield {
                                 : halfColor;
 
                         int y = drawPos.advance(r);
-                        Draw::fill(&batch, {myX, y, myW, 1}, color);
+                        Draw::fill(&batch, {fieldX, y, fieldW, 1}, color);
                         beatRow += snapStep;
                     }
                 }
@@ -443,8 +475,8 @@ struct NotefieldImpl : public Notefield {
                     myShowBeatLinesColor
                         ? ToRowTypeColor(ToRowType(hoverRow)) & halfColor
                         : halfColor;
-                int y = drawPos.get(hoverRow, gTempo->rowToTime(hoverRow));
-                Draw::fill(&batch, {myX, y - 1, myW, 3}, hoverColor);
+                int y = drawPos.get(hoverRow, timing.rowToTime(hoverRow));
+                Draw::fill(&batch, {fieldX, y - 1, fieldW, 3}, hoverColor);
             }
         }
 
@@ -522,7 +554,7 @@ struct NotefieldImpl : public Notefield {
         batch.flush();
     }
 
-    void drawReceptors() {
+    void drawReceptors(const int* colX) {
         const int cols = gStyle->getNumCols();
         SnapType snapType = gView->getSnapType();
 
@@ -542,9 +574,9 @@ struct NotefieldImpl : public Notefield {
             // Draw the receptors.
             auto batch = Renderer::batchTC();
             for (int c = 0; c < cols; ++c) {
-                noteskin->recepOff[c].draw(&batch, myColX[c], myY,
+                noteskin->recepOff[c].draw(&batch, colX[c], myY,
                                            static_cast<uint8_t>(255));
-                noteskin->recepOn[c].draw(&batch, myColX[c], myY, beatpulse);
+                noteskin->recepOn[c].draw(&batch, colX[c], myY, beatpulse);
             }
             batch.flush();
         } else {
@@ -738,6 +770,236 @@ struct NotefieldImpl : public Notefield {
         batch.flush();
     }
 
+    // ================================================================================================
+    // NotefieldImpl :: side-by-side chart.
+
+    static int findChartIndex(const Chart* chart) {
+        if (!chart) return -1;
+        for (int i = 0; i < gSimfile->getNumCharts(); ++i) {
+            if (gSimfile->getChart(i) == chart) return i;
+        }
+        return -1;
+    }
+
+    // Returns true if the chart can be shown next to the chart being edited.
+    static bool isComparable(const Chart* chart) {
+        const Chart* active = gChart->get();
+        return chart && active && chart != active &&
+               chart->style == active->style;
+    }
+
+    // Searches the chart list for a comparable chart, starting after the given
+    // index and moving in the given direction.
+    static const Chart* findComparable(int start, int dir, bool wrap) {
+        int num = gSimfile->getNumCharts();
+        if (num == 0) return nullptr;
+        for (int n = 1; n < num + 1; ++n) {
+            int i = start + dir * n;
+            if (wrap) {
+                i = ((i % num) + num) % num;
+            } else if (i < 0 || i >= num) {
+                break;
+            }
+            const Chart* chart = gSimfile->getChart(i);
+            if (isComparable(chart)) return chart;
+        }
+        return nullptr;
+    }
+
+    // Returns the chart that should be shown side-by-side, or null if the
+    // side-by-side view is disabled or there is no suitable chart. If the
+    // current choice is no longer valid (e.g. it was deleted, or it is now the
+    // chart being edited), a neighbouring chart is picked instead.
+    const Chart* resolveCompareChart() {
+        if (!myShowCompare || gChart->isClosed()) return nullptr;
+        if (findChartIndex(myCompareChart) >= 0 &&
+            isComparable(myCompareChart)) {
+            return myCompareChart;
+        }
+        int active = findChartIndex(gChart->get());
+        const Chart* pick = findComparable(active, 1, false);
+        if (!pick) pick = findComparable(active, -1, false);
+        if (pick != myCompareChart) {
+            myCompareChart = pick;
+            myCompareTimingDirty = true;
+        }
+        return pick;
+    }
+
+    // Returns the timing data used to position the notes of the given chart.
+    const TimingData& getCompareTiming(const Chart* chart) {
+        const Simfile* sim = gSimfile->get();
+        const Tempo* src = chart->getTempo(sim);
+
+        // Charts that share their tempo with the active chart use the active
+        // timing data, which also includes pending tempo tweaks.
+        if (src == gChart->get()->getTempo(sim)) {
+            return gTempo->getTimingData();
+        }
+        if (myCompareTimingDirty || src != myCompareTimingSrc) {
+            myCompareTiming.update(src);
+            myCompareTimingSrc = src;
+            myCompareTimingDirty = false;
+        }
+        return myCompareTiming;
+    }
+
+    void drawChartLabel(const Chart* chart, int cx, bool active) {
+        TextStyle textStyle;
+        textStyle.textColor = Colors::white;
+        std::string text = chart->description();
+        if (active) text += " (editing)";
+
+        Text::arrange(Text::MC, textStyle, text.c_str());
+        vec2i size = Text::getSize();
+
+        int ofs = gView->applyZoom(40);
+        int y = gView->hasReverseScroll() ? myY + ofs : myY - ofs;
+        int pad = gSystem->applyScaleFactor(4);
+        recti box = {cx - size.x / 2 - pad, y - size.y / 2 - pad / 2,
+                     size.x + pad * 2, size.y + pad};
+
+        Renderer::resetColor();
+        Draw::fill(box, Color32a(ToColor(chart->difficulty), 192));
+        Text::draw(vec2i{cx, y});
+    }
+
+    void drawCompareField() {
+        const Chart* chart = resolveCompareChart();
+        if (!chart) return;
+
+        const TimingData& timing = getCompareTiming(chart);
+        recti view = gView->getRect();
+
+        // The side-by-side notefield is placed to the left of the main
+        // notefield, using the same receptor layout. The gap leaves room for
+        // the measure labels of the main notefield.
+        auto rc = gView->getReceptorCoords();
+        int margin = gView->applyZoom(32);
+        int gap = gView->applyZoom(48);
+        int fieldW = (rc.xr - rc.xl) + margin * 2;
+        int fieldX = myX - gap - fieldW;
+        int dx = fieldX + margin - rc.xl;
+
+        int colX[SIM_MAX_COLUMNS];
+        for (int c = 0; c < SIM_MAX_COLUMNS; ++c) {
+            colX[c] = myColX[c] + dx;
+        }
+
+        myCompareRect = {fieldX, view.y, fieldW, view.h};
+        Draw::fill(myCompareRect, RGBAtoColor32(0, 0, 0, 128));
+
+        if (myShowBeatLines || myVisualSyncBeatlines) {
+            drawBeatLines(timing, fieldX, fieldW, false);
+        }
+
+        drawReceptors(colX);
+        if (myShowNotes) drawCompareNotes(chart, timing, colX);
+
+        drawChartLabel(gChart->get(), myCX, true);
+        drawChartLabel(chart, rc.xc + dx, false);
+    }
+
+    void drawCompareNotes(const Chart* chart, const TimingData& timing,
+                          const int* colX) {
+        const int numCols = gStyle->getNumCols();
+        const int signedScale = gView->hasReverseScroll() ? -myScale : myScale;
+        const int maxY = gView->getHeight() + 32;
+        const bool isPreview = !gMusic->isPaused() && gView->hasChartPreview();
+        const bool timeBased = gView->isTimeBased();
+        const int targetY = gView->getNotefieldCoords().y;
+
+        // In chart preview mode, compare against the cursor time converted to
+        // a row in the timing of the side-by-side chart.
+        const double currentRow =
+            timing.timeToBeat(gView->getCursorTime()) * ROWS_PER_BEAT;
+
+        auto noteskin = gNoteskin->get();
+
+        Renderer::resetColor();
+        Renderer::bindShader(Renderer::SH_TEXTURE);
+        Renderer::bindTexture(noteskin->noteTex.handle());
+
+        DrawPosHelper drawPos(timing);
+        auto getY = [&](int row) {
+            return drawPos.get(row, timeBased ? timing.rowToTime(row) : 0.0);
+        };
+
+        bool hasLabels = false;
+        auto batch = Renderer::batchT();
+        for (const Note& note : chart->notes) {
+            if (static_cast<int>(note.col) >= numCols) continue;
+
+            int y = getY(note.row);
+            int by = (note.endrow == note.row) ? y : getY(note.endrow);
+
+            if (isPreview && note.type != NOTE_MINE &&
+                note.endrow < currentRow) {
+                continue;
+            }
+            if (std::max(y, by) < -32 || std::min(y, by) > maxY) continue;
+
+            int rowtype = ToRowType(note.row);
+            int col = note.col, x = colX[col];
+
+            // Body and tail for holds.
+            if (note.endrow > note.row) {
+                int index = (note.type == NOTE_ROLL) * numCols + col;
+
+                auto& body = noteskin->holdBody[index];
+                auto& tail = noteskin->holdTail[index];
+
+                int bodyY = noteskin->holdY[index] * signedScale / 256;
+                int tailH = tail.height * signedScale / 512;
+
+                if (isPreview && currentRow >= note.row &&
+                    currentRow <= note.endrow) {
+                    body.draw(&batch, x, targetY + bodyY, by + bodyY);
+                    tail.draw(&batch, x, by - tailH, by + tailH);
+                    continue;
+                }
+                body.draw(&batch, x, y + bodyY, by + bodyY);
+                tail.draw(&batch, x, by - tailH, by + tailH);
+            }
+
+            // Note sprite.
+            switch (note.type) {
+                case NOTE_MINE: {
+                    int index = note.player * numCols + note.col;
+                    noteskin->mine[index].draw(&batch, x, y);
+                    break;
+                }
+                case NOTE_LIFT:
+                case NOTE_FAKE:
+                    hasLabels = true;
+                    [[fallthrough]];
+                default: {
+                    int index =
+                        (note.player * numCols + note.col) * NUM_ROW_TYPES +
+                        rowtype;
+                    noteskin->note[index].draw(&batch, x, y);
+                    break;
+                }
+            }
+        }
+        batch.flush();
+
+        // Draw indicator sprites for fake notes and lift notes.
+        if (hasLabels) {
+            Renderer::bindTexture(myNoteLabelsTex.handle());
+            batch = Renderer::batchT();
+            for (const Note& note : chart->notes) {
+                if (note.type != NOTE_LIFT && note.type != NOTE_FAKE) continue;
+                if (static_cast<int>(note.col) >= numCols) continue;
+                int y = getY(note.row);
+                if (y < -32 || y > maxY) continue;
+                myNoteLabels[note.type == NOTE_FAKE].draw(&batch,
+                                                          colX[note.col], y);
+            }
+            batch.flush();
+        }
+    }
+
     void drawGhostNote(const Note& n) override {
         if (n.col < 0 || static_cast<int>(n.col) >= gStyle->getNumCols())
             return;
@@ -831,6 +1093,79 @@ struct NotefieldImpl : public Notefield {
 
     void toggleShowSongPreview() override {
         myShowSongPreview = !myShowSongPreview;
+    }
+
+    void toggleShowCompareChart() override {
+        myShowCompare = !myShowCompare;
+        if (myShowCompare) {
+            const Chart* chart = resolveCompareChart();
+            if (chart) {
+                HudNote("Side-by-side: %s", chart->description().c_str());
+            } else {
+                HudNote("Side-by-side: no other chart with the same style.");
+            }
+        }
+        gMenubar->update(Menubar::CHART_COMPARE);
+    }
+
+    bool hasShowCompareChart() override { return myShowCompare; }
+
+    void setCompareChart(const Chart* chart) override {
+        if (!chart || findChartIndex(chart) < 0) return;
+        if (chart == gChart->get()) {
+            HudNote("This chart is already open for editing.");
+            return;
+        }
+        if (!isComparable(chart)) {
+            HudNote("Side-by-side only works for charts of the same style.");
+            return;
+        }
+        myCompareChart = chart;
+        myCompareTimingDirty = true;
+        if (!myShowCompare) {
+            myShowCompare = true;
+            gMenubar->update(Menubar::CHART_COMPARE);
+        }
+        HudNote("Side-by-side: %s", chart->description().c_str());
+    }
+
+    const Chart* getCompareChart() override { return resolveCompareChart(); }
+
+    void cycleCompareChart(int dir) override {
+        if (gChart->isClosed()) return;
+        bool wasShown = myShowCompare;
+        myShowCompare = true;
+        const Chart* current = resolveCompareChart();
+        const Chart* next = current;
+        if (current && wasShown) {
+            next = findComparable(findChartIndex(current), dir, true);
+        }
+        if (!next) {
+            HudNote("Side-by-side: no other chart with the same style.");
+        } else {
+            myCompareChart = next;
+            myCompareTimingDirty = true;
+            HudNote("Side-by-side: %s", next->description().c_str());
+        }
+        if (!wasShown) gMenubar->update(Menubar::CHART_COMPARE);
+    }
+
+    void swapWithCompareChart() override {
+        const Chart* other = resolveCompareChart();
+        if (!other) {
+            HudNote("Side-by-side: there is no chart to swap with.");
+            return;
+        }
+        const Chart* active = gChart->get();
+        gSimfile->openChart(other);
+        myCompareChart = active;
+        myCompareTimingDirty = true;
+    }
+
+    bool isMouseOverCompareField(int x, int y) override {
+        const recti& r = myCompareRect;
+        return r.w > 0 && x >= r.x && x < r.x + r.w && y >= r.y &&
+               y < r.y + r.h;
     }
 
     bool hasShowWaveform() override { return myShowWaveform; }
