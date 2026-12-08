@@ -39,6 +39,24 @@ struct Notefield {
     virtual bool hasShowSongPreview() = 0;
 
     virtual bool needVisualSyncBeatlines() = 0;
+
+    /// Side-by-side view: shows a second, read-only chart next to the chart
+    /// that is being edited. Only charts with the same style are shown.
+    virtual void toggleShowCompareChart() = 0;
+    virtual bool hasShowCompareChart() = 0;
+
+    /// Sets the chart that is shown side-by-side, and enables the view.
+    virtual void setCompareChart(const Chart* chart) = 0;
+
+    /// Returns the chart that is currently shown side-by-side, or null.
+    virtual const Chart* getCompareChart() = 0;
+
+    /// Shows the next (dir > 0) or previous (dir < 0) chart side-by-side.
+    virtual void cycleCompareChart(int dir) = 0;
+
+    /// Opens the side-by-side chart for editing, and shows the chart that was
+    /// being edited side-by-side instead.
+    virtual void swapWithCompareChart() = 0;
 };
 
 extern Notefield* gNotefield;

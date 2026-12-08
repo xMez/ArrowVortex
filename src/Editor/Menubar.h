@@ -28,6 +28,8 @@ struct Menubar : public InputHandler {
         USE_REVERSE_SCROLL,
         USE_CHART_PREVIEW,
 
+        CHART_COMPARE,
+
         VISUAL_SYNC_ANCHOR,
         TEMPO_EDIT_ANCHOR,
 
