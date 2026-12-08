@@ -55,10 +55,10 @@ jobs:
       - name: Build AV
         run: cmake --build build --config Release --parallel "$env:NUMBER_OF_PROCESSORS"
       - name: Collect into a directory
-        if: github.ref_name == 'beta'
+        if: github.ref_name == 'beta' || github.ref_name == 'claude/project-thread-wxtzww'
         run: cmake --install build --config Release --prefix ./
       - name: Upload artifact
-        if: github.ref_name == 'beta'
+        if: github.ref_name == 'beta' || github.ref_name == 'claude/project-thread-wxtzww'
         uses: actions/upload-artifact@v7
         with:
           name: ArrowVortex-${{ github.sha }}
@@ -116,10 +116,10 @@ jobs:
       - name: Build AV
         run: cmake --build build --config Release --parallel $(nproc)
       - name: Collect into a directory
-        if: github.ref_name == 'beta'
+        if: github.ref_name == 'beta' || github.ref_name == 'claude/project-thread-wxtzww'
         run: cmake --install build --config Release --prefix ./
       - name: Upload artifact
-        if: github.ref_name == 'beta'
+        if: github.ref_name == 'beta' || github.ref_name == 'claude/project-thread-wxtzww'
         uses: actions/upload-artifact@v7
         with:
           name: ArrowVortex-${{ github.sha }}
@@ -165,13 +165,13 @@ jobs:
       - name: Build AV
         run: cmake --build build --config Release --parallel $(nproc)
       - name: Collect into a directory
-        if: github.ref_name == 'beta'
+        if: github.ref_name == 'beta' || github.ref_name == 'claude/project-thread-wxtzww'
         run: |
           cmake --install build --config Release --prefix ./
           codesign --force --deep --sign - ArrowVortex.app
           ditto -c -k --keepParent ArrowVortex.app ArrowVortex-macos.zip
       - name: Upload artifact
-        if: github.ref_name == 'beta'
+        if: github.ref_name == 'beta' || github.ref_name == 'claude/project-thread-wxtzww'
         uses: actions/upload-artifact@v5
         with:
           name: ArrowVortex-${{ github.sha }}
@@ -213,13 +213,13 @@ jobs:
       - name: Build AV
         run: cmake --build build --config Release --parallel $(nproc)
       - name: Collect into a directory
-        if: github.ref_name == 'beta'
+        if: github.ref_name == 'beta' || github.ref_name == 'claude/project-thread-wxtzww'
         run: |
           cmake --install build --config Release --prefix ./
           codesign --force --deep --sign - ArrowVortex.app
           ditto -c -k --keepParent ArrowVortex.app ArrowVortex-macos.zip
       - name: Upload artifact
-        if: github.ref_name == 'beta'
+        if: github.ref_name == 'beta' || github.ref_name == 'claude/project-thread-wxtzww'
         uses: actions/upload-artifact@v5
         with:
           name: ArrowVortex-${{ github.sha }}
