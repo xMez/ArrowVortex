@@ -867,13 +867,14 @@ struct NotefieldImpl : public Notefield {
         const TimingData& timing = getCompareTiming(chart);
         recti view = gView->getRect();
 
-        // The side-by-side notefield is placed to the right of the main
-        // notefield, using the same receptor layout.
+        // The side-by-side notefield is placed to the left of the main
+        // notefield, using the same receptor layout. The gap leaves room for
+        // the measure labels of the main notefield.
         auto rc = gView->getReceptorCoords();
         int margin = gView->applyZoom(32);
         int gap = gView->applyZoom(48);
-        int fieldX = myX + myW + gap;
         int fieldW = (rc.xr - rc.xl) + margin * 2;
+        int fieldX = myX - gap - fieldW;
         int dx = fieldX + margin - rc.xl;
 
         int colX[SIM_MAX_COLUMNS];
