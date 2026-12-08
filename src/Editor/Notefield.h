@@ -57,6 +57,9 @@ struct Notefield {
     /// Opens the side-by-side chart for editing, and shows the chart that was
     /// being edited side-by-side instead.
     virtual void swapWithCompareChart() = 0;
+
+    /// Returns true if the given position is over the side-by-side notefield.
+    virtual bool isMouseOverCompareField(int x, int y) = 0;
 };
 
 extern Notefield* gNotefield;

@@ -140,6 +140,7 @@ struct NotefieldImpl : public Notefield {
     const Tempo* myCompareTimingSrc;
     bool myCompareTimingDirty;
     TimingData myCompareTiming;
+    recti myCompareRect;
 
     // ================================================================================================
     // NotefieldImpl :: constructor and destructor.
@@ -163,6 +164,7 @@ struct NotefieldImpl : public Notefield {
         myCompareChart = nullptr;
         myCompareTimingSrc = nullptr;
         myCompareTimingDirty = true;
+        myCompareRect = {0, 0, 0, 0};
 
         mySelectionTex = Texture("assets/selection box.png", true);
         mySnapIconsTex = Texture("assets/icons snap.png", false);
@@ -305,6 +307,8 @@ struct NotefieldImpl : public Notefield {
 
         // Draw stuff.
         drawBackground();
+
+        myCompareRect = {0, 0, 0, 0};
 
         if (noteskin) drawCompareField();
 
@@ -882,8 +886,8 @@ struct NotefieldImpl : public Notefield {
             colX[c] = myColX[c] + dx;
         }
 
-        Draw::fill({fieldX, view.y, fieldW, view.h},
-                   RGBAtoColor32(0, 0, 0, 128));
+        myCompareRect = {fieldX, view.y, fieldW, view.h};
+        Draw::fill(myCompareRect, RGBAtoColor32(0, 0, 0, 128));
 
         if (myShowBeatLines || myVisualSyncBeatlines) {
             drawBeatLines(timing, fieldX, fieldW, false);
@@ -1156,6 +1160,12 @@ struct NotefieldImpl : public Notefield {
         gSimfile->openChart(other);
         myCompareChart = active;
         myCompareTimingDirty = true;
+    }
+
+    bool isMouseOverCompareField(int x, int y) override {
+        const recti& r = myCompareRect;
+        return r.w > 0 && x >= r.x && x < r.x + r.w && y >= r.y &&
+               y < r.y + r.h;
     }
 
     bool hasShowWaveform() override { return myShowWaveform; }

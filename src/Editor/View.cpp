@@ -142,6 +142,14 @@ struct ViewImpl : public View, public InputHandler {
             evt.handled = true;
         }
 
+        // Clicking the side-by-side notefield opens that chart for editing.
+        if (!evt.handled && evt.button == Mouse::LMB &&
+            !GuiMain::isCapturingMouse() &&
+            gNotefield->isMouseOverCompareField(evt.x, evt.y)) {
+            gNotefield->swapWithCompareChart();
+            evt.handled = true;
+        }
+
         if (!evt.handled && evt.button == Mouse::MMB) {
             Vortex::vec2i mouse_pos = gSystem->getMousePos();
             Vortex::ChartOffset ofs = gView->yToOffset(mouse_pos.y);
@@ -261,6 +269,9 @@ struct ViewImpl : public View, public InputHandler {
             myIsDraggingReceptorsPreview ||
             isMouseOverReceptorsPreview(mpos.x, mpos.y)) {
             gSystem->setCursor(Cursor::SIZE_ALL);
+        } else if (!GuiMain::isCapturingMouse() &&
+                   gNotefield->isMouseOverCompareField(mpos.x, mpos.y)) {
+            GuiMain::setTooltip("Click to edit this chart");
         }
 
         // Update the cursor time.
